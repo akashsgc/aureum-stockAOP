@@ -1,0 +1,2411 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aureum Universal Stock & Issue Voucher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-surface: #0b0f17;
+      --card-surface: #111827;
+      --accent: #10b981;
+      --accent-dark: #047857;
+    }
+    body {
+      font-family: 'Inter', 'Hind Siliguri', sans-serif;
+      background-color: var(--bg-surface);
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .voucher-sheet {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #print-area, #print-area * {
+        visibility: visible !important;
+      }
+      #print-area {
+        position: fixed;
+        inset: 0;
+        width: 100% !important;
+        padding: 20px !important;
+        margin: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased bg-[#0b0f17] text-slate-100">
+  <div id="root"></div>
+
+  <script type="module">
+    import React, { useState, useMemo, useEffect } from 'https://esm.sh/react@18.3.1';
+    import { createRoot } from 'https://esm.sh/react-dom@18.3.1/client';
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getFirestore, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    const CATEGORIES = ['MAT', 'Napkin', 'RUNNER', 'Cushion'];
+    const CATEGORY_LABELS = {
+      MAT: 'ম্যাট (MAT)',
+      Napkin: 'ন্যাপকিন (Napkin)',
+      RUNNER: 'রানার (RUNNER)',
+      Cushion: 'কুশন (Cushion)',
+    };
+
+    const TEAM_USERS = [
+      { id: 'admin-1', name: 'Gautom', role: 'admin', badge: 'ADMIN', canEditCredentials: true },
+      { id: 'admin-2', name: 'Admin 2 (Nadia)', role: 'admin', badge: 'ADMIN', canEditCredentials: false },
+      { id: 'user-1', name: 'User 1 (Rakib)', role: 'user', badge: 'USER', canEditCredentials: false },
+      { id: 'user-2', name: 'User 2 (Sumaiya)', role: 'user', badge: 'USER', canEditCredentials: false },
+      { id: 'user-3', name: 'User 3 (Imran)', role: 'user', badge: 'USER', canEditCredentials: false },
+      { id: 'user-4', name: 'User 4 (Farzana)', role: 'user', badge: 'USER', canEditCredentials: false },
+      { id: 'user-5', name: 'User 5 (Mehedi)', role: 'user', badge: 'USER', canEditCredentials: false },
+      { id: 'user-6', name: 'User 6 (Mitu)', role: 'user', badge: 'USER', canEditCredentials: false },
+    ];
+
+    function AureumLogo({ compact = false }) {
+      return React.createElement(
+        'div',
+        { className: 'flex items-center gap-2 select-none' },
+        React.createElement(
+          'svg',
+          {
+            width: compact ? 28 : 34,
+            height: compact ? 28 : 34,
+            viewBox: '0 0 64 64',
+            fill: 'none',
+            'aria-hidden': 'true',
+          },
+          React.createElement('path', {
+            d: 'M34 6C20 6 10 17 10 31c0 11 7 20 17 24l3-9c-6-3-10-9-10-16 0-9 6-16 14-17-2 5-2 11 1 16l8-4c-2-5-2-11 1-16 6 2 11 7 13 14l9-3C51 16 44 6 34 6z',
+            fill: '#10b981',
+          }),
+          React.createElement('path', {
+            d: 'M24 38c6 6 15 11 26 14l-3 8c-12-3-22-9-29-16l6-6z',
+            fill: '#34d399',
+          })
+        ),
+        React.createElement(
+          'span',
+          {
+            className: `${compact ? 'text-lg' : 'text-xl'} font-extrabold tracking-tight text-white`,
+          },
+          'aureum'
+        )
+      );
+    }
+
+    function createProductSvgDataUrl(serial, name) {
+      const safeName = String(name || 'ITEM').slice(0, 14);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
+        <rect width="240" height="180" rx="14" fill="#111827"/>
+        <rect x="14" y="14" width="212" height="152" rx="10" fill="#0b0f17" stroke="#10b981" stroke-opacity="0.35" stroke-width="1.5"/>
+        <circle cx="120" cy="64" r="22" fill="#10b981" fill-opacity="0.16"/>
+        <text x="120" y="71" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="700" fill="#34d399">#${serial}</text>
+        <text x="120" y="114" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="600" fill="#e2e8f0">${safeName}</text>
+        <text x="120" y="138" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#94a3b8">AUREUM STOCK</text>
+      </svg>`;
+      return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+    }
+
+    function makeCategoryMap(matOp, napOp, runOp, cusOp, matIs = 0, napIs = 0, runIs = 0, cusIs = 0) {
+      return {
+        MAT: { opening: matOp, issued: matIs },
+        Napkin: { opening: napOp, issued: napIs },
+        RUNNER: { opening: runOp, issued: runIs },
+        Cushion: { opening: cusOp, issued: cusIs },
+      };
+    }
+
+    // Pre-loaded 7 real products from AUREUM_APP_Updated_Template.xlsx + screenshot
+    function getInitialProducts() {
+      const base = [
+        { serial: 1, name: 'Hydra', party: 'AUREUM', unitPrice: 850, cats: makeCategoryMap(10, 12, 3, 5, 2, 3, 1, 2), remark: 'Core collection • SL #1' },
+        { serial: 2, name: 'Kilburn', party: 'AUREUM', unitPrice: 920, cats: makeCategoryMap(17, 12, 0, 13), remark: 'Core collection • SL #2' },
+        { serial: 3, name: 'Purple Tulip', party: 'AUREUM', unitPrice: 780, cats: makeCategoryMap(3, 4, 5, 6), remark: 'Seasonal print • SL #3' },
+        { serial: 4, name: 'Bougain villea', party: 'AUREUM', unitPrice: 810, cats: makeCategoryMap(0, 0, 0, 0), remark: 'Awaiting restock • SL #4' },
+        { serial: 5, name: 'Rust foil', party: 'AUREUM', unitPrice: 960, cats: makeCategoryMap(0, 0, 0, 0), remark: 'Awaiting restock • SL #5' },
+        { serial: 6, name: 'Pink spray', party: 'AUREUM', unitPrice: 740, cats: makeCategoryMap(0, 0, 0, 0), remark: 'Awaiting restock • SL #6' },
+        { serial: 7, name: 'Black batik', party: 'AUREUM', unitPrice: 890, cats: makeCategoryMap(0, 0, 0, 0), remark: 'Awaiting restock • SL #7' },
+      ];
+      return base.map((item) => ({
+        id: `prod-${item.serial}`,
+        ...item,
+        image: createProductSvgDataUrl(item.serial, item.name),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+
+    function getEmbroideryInitialProducts() {
+      const base = [
+        { serial: 1, name: 'Lotus Stitch', party: 'AUREUM', unitPrice: 1150, cats: makeCategoryMap(12, 10, 4, 6, 1, 2, 0, 1), remark: 'Embroidery core • SL #1' },
+        { serial: 2, name: 'Gold Thread', party: 'AUREUM', unitPrice: 1280, cats: makeCategoryMap(8, 8, 5, 10), remark: 'Embroidery core • SL #2' },
+        { serial: 3, name: 'Royal Vine', party: 'AUREUM', unitPrice: 1090, cats: makeCategoryMap(6, 6, 4, 6), remark: 'Embroidery seasonal • SL #3' },
+        { serial: 4, name: 'Peacock Motif', party: 'AUREUM', unitPrice: 1350, cats: makeCategoryMap(0, 0, 0, 0), remark: 'Awaiting restock • SL #4' },
+        { serial: 5, name: 'Ivory Zari', party: 'AUREUM', unitPrice: 1220, cats: makeCategoryMap(0, 0, 0, 0), remark: 'Awaiting restock • SL #5' },
+      ];
+      return base.map((item) => ({
+        id: `emb-${item.serial}`,
+        ...item,
+        image: createProductSvgDataUrl(item.serial, item.name),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+
+    function getProductTotals(product) {
+      let opening = 0;
+      let issued = 0;
+      let actual = 0;
+      for (const cat of CATEGORIES) {
+        const entry = product.cats?.[cat] || { opening: 0, issued: 0 };
+        const op = Math.max(0, Number(entry.opening) || 0);
+        const is = Math.max(0, Math.min(op, Number(entry.issued) || 0));
+        opening += op;
+        issued += is;
+        actual += Math.max(0, op - is);
+      }
+      return { opening, issued, actual };
+    }
+
+    function formatBDT(num) {
+      return `৳${Number(num || 0).toLocaleString('en-US')}`;
+    }
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    function App() {
+      const [currentUser, setCurrentUser] = useState(TEAM_USERS[2]); // Default User 1 like screenshot
+      const [teamUsers, setTeamUsers] = useState(TEAM_USERS);
+      const [userPins, setUserPins] = useState(() => ({
+        'admin-1': '2026',
+        'admin-2': '2026',
+        'user-1': '1001',
+        'user-2': '1002',
+        'user-3': '1003',
+        'user-4': '1004',
+        'user-5': '1005',
+        'user-6': '1006',
+      }));
+      const [pinInput, setPinInput] = useState('2026');
+      const [editingMemberId, setEditingMemberId] = useState(TEAM_USERS[0].id);
+      const [editingMemberName, setEditingMemberName] = useState(TEAM_USERS[0].name);
+      const [editingMemberPin, setEditingMemberPin] = useState('2026');
+      const [adminPinInput, setAdminPinInput] = useState('2026');
+      const [adminPin, setAdminPin] = useState('2026');
+      const [newAdminPin, setNewAdminPin] = useState('2026');
+      const [activeCollection, setActiveCollection] = useState('AOP'); // AOP | EMBROIDERY
+      const [collectionsData, setCollectionsData] = useState(() => ({
+        AOP: {
+          products: getInitialProducts(),
+          vouchers: [],
+          selectedProductId: 1,
+        },
+        EMBROIDERY: {
+          products: getEmbroideryInitialProducts(),
+          vouchers: [],
+          selectedProductId: 1,
+        },
+      }));
+      const products = collectionsData[activeCollection]?.products || [];
+      const vouchers = collectionsData[activeCollection]?.vouchers || [];
+      const selectedProductId = collectionsData[activeCollection]?.selectedProductId ?? 1;
+
+      const setProducts = (nextOrFn) => {
+        setCollectionsData((prev) => {
+          const curr = prev[activeCollection] || { products: [], vouchers: [], selectedProductId: 1 };
+          const nextProducts = typeof nextOrFn === 'function' ? nextOrFn(curr.products) : nextOrFn;
+          return { ...prev, [activeCollection]: { ...curr, products: nextProducts } };
+        });
+      };
+
+      const setVouchers = (nextOrFn) => {
+        setCollectionsData((prev) => {
+          const curr = prev[activeCollection] || { products: [], vouchers: [], selectedProductId: 1 };
+          const nextVouchers = typeof nextOrFn === 'function' ? nextOrFn(curr.vouchers) : nextOrFn;
+          return { ...prev, [activeCollection]: { ...curr, vouchers: nextVouchers } };
+        });
+      };
+
+      const setSelectedProductId = (serial) => {
+        setCollectionsData((prev) => {
+          const curr = prev[activeCollection] || { products: [], vouchers: [], selectedProductId: 1 };
+          return { ...prev, [activeCollection]: { ...curr, selectedProductId: serial } };
+        });
+      };
+
+      const [activeTab, setActiveTab] = useState('inventory'); // inventory | log | guide
+      const [search, setSearch] = useState('');
+      const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | OK | LOW | OUT
+      const [toast, setToast] = useState(null);
+
+      // Firebase cloud sync state
+      const [syncStatus, setSyncStatus] = useState('Local Mode');
+      const [cloudUser, setCloudUser] = useState(null);
+      const [firebaseConfigText, setFirebaseConfigText] = useState('');
+      const [dbInstance, setDbInstance] = useState(null);
+      const [appIdValue, setAppIdValue] = useState('aureum-stock-app');
+
+      // Modals
+      const [issueModalOpen, setIssueModalOpen] = useState(false);
+      const [issueBuyer, setIssueBuyer] = useState('AUREUM');
+      const [issueSeller, setIssueSeller] = useState(currentUser.name);
+      const [issuePayment, setIssuePayment] = useState('Cash');
+      const [issueChallan, setIssueChallan] = useState('');
+      const [issueRemark, setIssueRemark] = useState('');
+      const [issueRows, setIssueRows] = useState([]);
+
+      const [activeVoucher, setActiveVoucher] = useState(null);
+      const [infoProduct, setInfoProduct] = useState(null);
+      const [lightboxImage, setLightboxImage] = useState(null); // { src, title }
+      const [editingProduct, setEditingProduct] = useState(null);
+      const [showItemModal, setShowItemModal] = useState(false);
+      const [itemForm, setItemForm] = useState({
+        serial: '',
+        name: '',
+        party: 'AUREUM',
+        unitPrice: 800,
+        remark: '',
+        matOpening: 0,
+        napkinOpening: 0,
+        runnerOpening: 0,
+        cushionOpening: 0,
+        image: '',
+      });
+
+      const isAdmin = currentUser.role === 'admin';
+      const isGautomSignedIn =
+        currentUser.id === 'admin-1' ||
+        currentUser.canEditCredentials === true ||
+        currentUser.name.trim().toLowerCase() === 'gautom';
+
+      const showToast = (msg, type = 'success') => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 3200);
+      };
+
+      // Initialize Firebase if environment config is present
+      useEffect(() => {
+        let unsubscribeDoc = null;
+        async function initEnvFirebase() {
+          try {
+            if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+            const cfg = JSON.parse(__firebase_config);
+            const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'aureum-stock-app';
+            setAppIdValue(appId);
+            const app = initializeApp(cfg, 'aureum-env-app');
+            const auth = getAuth(app);
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+            const unsubscribeAuth = onAuthStateChanged(auth, (u) => {
+              setCloudUser(u);
+              if (!u) return;
+              const db = getFirestore(app);
+              setDbInstance(db);
+              setSyncStatus('Cloud Synced');
+              const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'aureum_inventory_state', 'state');
+              unsubscribeDoc = onSnapshot(
+                docRef,
+                (snap) => {
+                  if (snap.exists()) {
+                    const data = snap.data();
+                    if (data.collections && (Array.isArray(data.collections.AOP?.products) || Array.isArray(data.collections.EMBROIDERY?.products))) {
+                      setCollectionsData((prev) => ({
+                        AOP: {
+                          products: Array.isArray(data.collections.AOP?.products) && data.collections.AOP.products.length > 0 ? data.collections.AOP.products : prev.AOP.products,
+                          vouchers: Array.isArray(data.collections.AOP?.vouchers) ? data.collections.AOP.vouchers : prev.AOP.vouchers,
+                          selectedProductId: data.collections.AOP?.selectedProductId ?? prev.AOP.selectedProductId,
+                        },
+                        EMBROIDERY: {
+                          products: Array.isArray(data.collections.EMBROIDERY?.products) && data.collections.EMBROIDERY.products.length > 0 ? data.collections.EMBROIDERY.products : prev.EMBROIDERY.products,
+                          vouchers: Array.isArray(data.collections.EMBROIDERY?.vouchers) ? data.collections.EMBROIDERY.vouchers : prev.EMBROIDERY.vouchers,
+                          selectedProductId: data.collections.EMBROIDERY?.selectedProductId ?? prev.EMBROIDERY.selectedProductId,
+                        },
+                      }));
+                    } else {
+                      if (Array.isArray(data.products) && data.products.length > 0) {
+                        setProducts(data.products);
+                      }
+                      if (Array.isArray(data.vouchers)) {
+                        setVouchers(data.vouchers);
+                      }
+                    }
+                  }
+                },
+                () => setSyncStatus('Sync Error')
+              );
+            });
+            return () => {
+              unsubscribeAuth();
+              if (unsubscribeDoc) unsubscribeDoc();
+            };
+          } catch {
+            setSyncStatus('Local Mode');
+          }
+        }
+        initEnvFirebase();
+      }, []);
+
+      const pushCloudState = async (nextProducts, nextVouchers, nextCollectionsOverride = null) => {
+        if (!dbInstance || !cloudUser) return;
+        try {
+          const docRef = doc(dbInstance, 'artifacts', appIdValue, 'public', 'data', 'aureum_inventory_state', 'state');
+          const nextCollections = nextCollectionsOverride || {
+            ...collectionsData,
+            [activeCollection]: {
+              ...(collectionsData[activeCollection] || {}),
+              products: nextProducts,
+              vouchers: nextVouchers,
+            },
+          };
+          await setDoc(
+            docRef,
+            {
+              collections: nextCollections,
+              products: nextCollections.AOP?.products || nextProducts,
+              vouchers: nextCollections.AOP?.vouchers || nextVouchers,
+              updatedBy: currentUser.name,
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+          setSyncStatus('Cloud Synced');
+        } catch {
+          setSyncStatus('Sync Pending');
+        }
+      };
+
+      const connectCustomFirebase = async (e) => {
+        e.preventDefault();
+        try {
+          const parsed = JSON.parse(firebaseConfigText.trim());
+          const app = initializeApp(parsed, `aureum-custom-${Date.now()}`);
+          const auth = getAuth(app);
+          await signInAnonymously(auth);
+          const db = getFirestore(app);
+          setDbInstance(db);
+          setCloudUser(auth.currentUser);
+          setSyncStatus('Cloud Synced');
+          const docRef = doc(db, 'artifacts', appIdValue, 'public', 'data', 'aureum_inventory_state', 'state');
+          onSnapshot(
+            docRef,
+            (snap) => {
+              if (snap.exists()) {
+                const d = snap.data();
+                if (Array.isArray(d.products) && d.products.length > 0) setProducts(d.products);
+                if (Array.isArray(d.vouchers)) setVouchers(d.vouchers);
+              }
+            },
+            () => setSyncStatus('Sync Error')
+          );
+          await pushCloudState(products, vouchers);
+          showToast('Firebase Cloud Sync connected!');
+        } catch {
+          showToast('Invalid Firebase JSON config.', 'error');
+        }
+      };
+
+      const handleRoleSelect = (roleValue) => {
+        if (roleValue === 'admin') {
+          const targetAdmin = teamUsers.find((u) => u.id === editingMemberId && u.role === 'admin') || teamUsers[0];
+          const expectedPin = userPins[targetAdmin.id] || adminPin;
+          if (pinInput !== expectedPin && adminPinInput !== adminPin) {
+            showToast(`Incorrect Admin PIN. Default: ${expectedPin}`, 'error');
+            return;
+          }
+          setCurrentUser(targetAdmin);
+          if (targetAdmin.id === 'admin-1' || targetAdmin.canEditCredentials) {
+            handleSelectMemberForEdit(targetAdmin.id);
+          }
+          showToast(`Switched to ${targetAdmin.name}`);
+        } else {
+          const firstUser = teamUsers.find((u) => u.role === 'user') || teamUsers[2];
+          setCurrentUser(firstUser);
+          showToast(`Switched to ${firstUser.name}`);
+        }
+      };
+
+      const handleSelectMemberForEdit = (memberId) => {
+        setEditingMemberId(memberId);
+        const found = teamUsers.find((u) => u.id === memberId);
+        if (found) {
+          setEditingMemberName(found.name);
+          setEditingMemberPin(userPins[found.id] || (found.role === 'admin' ? adminPin : '1001'));
+        }
+      };
+
+      const handleSaveMemberNameAndPin = () => {
+        if (!isGautomSignedIn) {
+          showToast('Only Gautom can edit names & passwords/PINs.', 'error');
+          return;
+        }
+        const cleanName = editingMemberName.trim();
+        const cleanPin = editingMemberPin.trim();
+        if (!cleanName) {
+          showToast('Name cannot be empty.', 'error');
+          return;
+        }
+        if (cleanPin.length < 4) {
+          showToast('Password / PIN must be at least 4 characters.', 'error');
+          return;
+        }
+        const updatedUsers = teamUsers.map((u) =>
+          u.id === editingMemberId ? { ...u, name: cleanName } : u
+        );
+        const updatedPins = { ...userPins, [editingMemberId]: cleanPin };
+        setTeamUsers(updatedUsers);
+        setUserPins(updatedPins);
+        if (currentUser.id === editingMemberId) {
+          setCurrentUser({ ...currentUser, name: cleanName });
+        }
+        if (editingMemberId === 'admin-1') {
+          setAdminPin(cleanPin);
+          setNewAdminPin(cleanPin);
+        }
+        showToast(`Updated ${cleanName} (PIN saved)`);
+      };
+
+      const filteredProducts = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return products
+          .filter((p) => {
+            const totals = getProductTotals(p);
+            if (statusFilter === 'OUT' && totals.actual > 0) return false;
+            if (statusFilter === 'LOW' && (totals.actual === 0 || totals.actual > 15)) return false;
+            if (statusFilter === 'OK' && totals.actual <= 15) return false;
+            if (!q) return true;
+            return (
+              String(p.serial).includes(q) ||
+              p.name.toLowerCase().includes(q) ||
+              p.party.toLowerCase().includes(q) ||
+              (p.remark || '').toLowerCase().includes(q)
+            );
+          })
+          .sort((a, b) => a.serial - b.serial);
+      }, [products, search, statusFilter]);
+
+      const featuredProduct = useMemo(() => {
+        return products.find((p) => p.serial === selectedProductId) || filteredProducts[0] || products[0] || null;
+      }, [products, selectedProductId, filteredProducts]);
+
+      const stats = useMemo(() => {
+        let openingPcs = 0;
+        let issuedPcs = 0;
+        let actualPcs = 0;
+        let outCount = 0;
+        for (const p of products) {
+          const t = getProductTotals(p);
+          openingPcs += t.opening;
+          issuedPcs += t.issued;
+          actualPcs += t.actual;
+          if (t.actual === 0) outCount += 1;
+        }
+        return {
+          totalItems: products.length,
+          openingPcs,
+          issuedPcs,
+          actualPcs,
+          outCount,
+        };
+      }, [products]);
+
+      const openIssueForProduct = (product) => {
+        const target = product || featuredProduct || products[0];
+        if (!target) return;
+        const basePrice = target.unitPrice || 800;
+        setIssueBuyer(target.party || 'AUREUM');
+        setIssueSeller(currentUser.name);
+        setIssuePayment('Cash');
+        setIssueChallan(`CH-${target.serial}-${Date.now().toString().slice(-4)}`);
+        setIssueRemark(target.remark || '');
+        setIssueRows([
+          {
+            rowId: `row-${Date.now()}-1`,
+            productId: target.id,
+            qtys: { MAT: 0, Napkin: 0, RUNNER: 0, Cushion: 0 },
+            prices: { MAT: basePrice, Napkin: basePrice, RUNNER: basePrice, Cushion: basePrice },
+          },
+        ]);
+        setIssueModalOpen(true);
+      };
+
+      const loadHydraRustBlackBundle = () => {
+        const targetNames = ['hydra', 'rust foil', 'black batik'];
+        const matched = targetNames
+          .map((label) => products.find((p) => p.name.trim().toLowerCase() === label))
+          .filter(Boolean);
+
+        if (matched.length === 0) {
+          showToast('Hydra, Rust foil, or Black batik not found in stock.', 'error');
+          return;
+        }
+
+        const now = Date.now();
+        setIssueRows(
+          matched.map((prod, idx) => {
+            const basePrice = prod.unitPrice || 800;
+            return {
+              rowId: `bundle-${now}-${idx}`,
+              productId: prod.id,
+              qtys: { MAT: 0, Napkin: 0, RUNNER: 0, Cushion: 0 },
+              prices: { MAT: basePrice, Napkin: basePrice, RUNNER: basePrice, Cushion: basePrice },
+            };
+          })
+        );
+        setIssueRemark('Bundle: Hydra + Rust foil + Black batik');
+        showToast(`Loaded ${matched.length} items: ${matched.map((m) => m.name).join(', ')}`);
+      };
+
+      const addIssueRow = () => {
+        const usedIds = new Set(issueRows.map((r) => r.productId));
+        const nextProd = products.find((p) => !usedIds.has(p.id)) || products[0];
+        if (!nextProd) return;
+        const basePrice = nextProd.unitPrice || 800;
+        setIssueRows((prev) => [
+          ...prev,
+          {
+            rowId: `row-${Date.now()}-${prev.length + 1}`,
+            productId: nextProd.id,
+            qtys: { MAT: 0, Napkin: 0, RUNNER: 0, Cushion: 0 },
+            prices: { MAT: basePrice, Napkin: basePrice, RUNNER: basePrice, Cushion: basePrice },
+          },
+        ]);
+      };
+
+      const removeIssueRow = (rowId) => {
+        if (issueRows.length <= 1) {
+          showToast('At least one product row is required.', 'error');
+          return;
+        }
+        setIssueRows((prev) => prev.filter((r) => r.rowId !== rowId));
+      };
+
+      const updateIssueRowProduct = (rowId, nextProductId) => {
+        const prod = products.find((p) => p.id === nextProductId);
+        const basePrice = prod?.unitPrice || 800;
+        setIssueRows((prev) =>
+          prev.map((r) =>
+            r.rowId === rowId
+              ? {
+                  ...r,
+                  productId: nextProductId,
+                  prices: { MAT: basePrice, Napkin: basePrice, RUNNER: basePrice, Cushion: basePrice },
+                }
+              : r
+          )
+        );
+      };
+
+      const updateIssueRowQty = (rowId, cat, val) => {
+        const num = Math.max(0, Math.floor(Number(val) || 0));
+        setIssueRows((prev) =>
+          prev.map((r) => (r.rowId === rowId ? { ...r, qtys: { ...r.qtys, [cat]: num } } : r))
+        );
+      };
+
+      const updateIssueRowPrice = (rowId, cat, val) => {
+        const num = Math.max(0, Number(val) || 0);
+        setIssueRows((prev) =>
+          prev.map((r) => (r.rowId === rowId ? { ...r, prices: { ...r.prices, [cat]: num } } : r))
+        );
+      };
+
+      const issueDraftSummary = useMemo(() => {
+        const productMap = new Map(products.map((p) => [p.id, p]));
+        let totalQty = 0;
+        let grandTotal = 0;
+        const lines = issueRows.map((row) => {
+          const prod = productMap.get(row.productId);
+          let rowQty = 0;
+          let rowSubtotal = 0;
+          const catBreakdown = {};
+          for (const cat of CATEGORIES) {
+            const qty = Math.max(0, Number(row.qtys?.[cat]) || 0);
+            const price = Math.max(0, Number(row.prices?.[cat]) || 0);
+            const entry = prod?.cats?.[cat] || { opening: 0, issued: 0 };
+            const available = Math.max(0, entry.opening - entry.issued);
+            const sub = qty * price;
+            rowQty += qty;
+            rowSubtotal += sub;
+            catBreakdown[cat] = { qty, price, subtotal: sub, available };
+          }
+          totalQty += rowQty;
+          grandTotal += rowSubtotal;
+          return {
+            rowId: row.rowId,
+            product: prod,
+            rowQty,
+            rowSubtotal,
+            catBreakdown,
+          };
+        });
+        return { lines, totalQty, grandTotal };
+      }, [issueRows, products]);
+
+      const handleConfirmIssue = (e) => {
+        e.preventDefault();
+        if (!issueBuyer.trim()) {
+          showToast('Please enter Buyer / ক্রেতার নাম.', 'error');
+          return;
+        }
+        if (!issueSeller.trim()) {
+          showToast('Please enter Seller / বিক্রেতার নাম.', 'error');
+          return;
+        }
+
+        // Accumulate deductions per product & category to validate multi-row same-product issues
+        const deductions = new Map(); // productId -> { MAT, Napkin, RUNNER, Cushion }
+        const voucherItems = [];
+
+        for (const line of issueDraftSummary.lines) {
+          if (!line.product) continue;
+          const prevDed = deductions.get(line.product.id) || { MAT: 0, Napkin: 0, RUNNER: 0, Cushion: 0 };
+          let lineHasQty = false;
+          const categoriesIssued = [];
+
+          for (const cat of CATEGORIES) {
+            const qty = line.catBreakdown[cat].qty;
+            const price = line.catBreakdown[cat].price;
+            if (qty <= 0) continue;
+            lineHasQty = true;
+            const entry = line.product.cats?.[cat] || { opening: 0, issued: 0 };
+            const available = Math.max(0, entry.opening - entry.issued) - prevDed[cat];
+            if (qty > available) {
+              showToast(
+                `SL #${line.product.serial} ${line.product.name} (${cat}): only ${Math.max(0, available)} pcs available.`,
+                'error'
+              );
+              return;
+            }
+            prevDed[cat] += qty;
+            categoriesIssued.push({
+              category: cat,
+              qty,
+              unitPrice: price,
+              subtotal: qty * price,
+            });
+          }
+
+          deductions.set(line.product.id, prevDed);
+          if (lineHasQty) {
+            voucherItems.push({
+              productId: line.product.id,
+              serial: line.product.serial,
+              productName: line.product.name,
+              party: line.product.party,
+              image: line.product.image,
+              categories: categoriesIssued,
+              rowQty: line.rowQty,
+              rowSubtotal: line.rowSubtotal,
+            });
+          }
+        }
+
+        if (voucherItems.length === 0) {
+          showToast('Enter at least 1 issue quantity in any category.', 'error');
+          return;
+        }
+
+        const subtotal = voucherItems.reduce((sum, item) => sum + item.rowSubtotal, 0);
+        const totalQty = voucherItems.reduce((sum, item) => sum + item.rowQty, 0);
+        const voucher = {
+          id: `AUR-${Date.now().toString().slice(-6)}`,
+          createdAt: new Date().toLocaleString(),
+          issuedBy: currentUser.name,
+          buyerName: issueBuyer.trim(),
+          sellerName: issueSeller.trim(),
+          party: issueBuyer.trim(),
+          items: voucherItems,
+          totalQty,
+          subtotal,
+          total: subtotal,
+          paymentStatus: issuePayment, // Cash or Online Paid
+          challanRef: issueChallan.trim() || `REF-${Date.now().toString().slice(-5)}`,
+          remark: issueRemark.trim() || '—',
+        };
+
+        const nextProducts = products.map((p) => {
+          const ded = deductions.get(p.id);
+          if (!ded) return p;
+          const nextCats = { ...p.cats };
+          for (const cat of CATEGORIES) {
+            if (!ded[cat]) continue;
+            const prevCat = nextCats[cat] || { opening: 0, issued: 0 };
+            nextCats[cat] = {
+              opening: prevCat.opening,
+              issued: Math.min(prevCat.opening, prevCat.issued + ded[cat]),
+            };
+          }
+          return {
+            ...p,
+            cats: nextCats,
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        const nextVouchers = [voucher, ...vouchers];
+
+        setProducts(nextProducts);
+        setVouchers(nextVouchers);
+        pushCloudState(nextProducts, nextVouchers);
+
+        setIssueModalOpen(false);
+        setActiveVoucher(voucher);
+        showToast(`Issued ${totalQty} pcs across ${voucherItems.length} product(s) • Voucher ready`);
+      };
+
+      const openAddModal = () => {
+        if (!isAdmin) {
+          showToast('Admin PIN required to Add items.', 'error');
+          return;
+        }
+        setEditingProduct(null);
+        setItemForm({
+          serial: '',
+          name: '',
+          party: 'AUREUM',
+          unitPrice: 800,
+          remark: '',
+          matOpening: 0,
+          napkinOpening: 0,
+          runnerOpening: 0,
+          cushionOpening: 0,
+          image: '',
+        });
+        setShowItemModal(true);
+      };
+
+      const openEditModal = (prod) => {
+        if (!isAdmin) {
+          showToast('Admin PIN required to Edit items.', 'error');
+          return;
+        }
+        setEditingProduct(prod);
+        setItemForm({
+          serial: String(prod.serial),
+          name: prod.name,
+          party: prod.party,
+          unitPrice: prod.unitPrice || 800,
+          remark: prod.remark || '',
+          matOpening: prod.cats?.MAT?.opening || 0,
+          napkinOpening: prod.cats?.Napkin?.opening || 0,
+          runnerOpening: prod.cats?.RUNNER?.opening || 0,
+          cushionOpening: prod.cats?.Cushion?.opening || 0,
+          image: prod.image || '',
+        });
+        setShowItemModal(true);
+      };
+
+      const handleSaveItem = (e) => {
+        e.preventDefault();
+        if (!isAdmin) return;
+        const serialNum = Number(itemForm.serial);
+        if (!Number.isInteger(serialNum) || serialNum < 1 || serialNum > 1000) {
+          showToast('Serial must be between 1 and 1000.', 'error');
+          return;
+        }
+        const duplicate = products.find((p) => p.serial === serialNum && p.id !== editingProduct?.id);
+        if (duplicate) {
+          showToast(`Serial #${serialNum} already exists.`, 'error');
+          return;
+        }
+
+        const buildCat = (catName, nextOpening) => {
+          const prevIssued = editingProduct?.cats?.[catName]?.issued || 0;
+          const op = Math.max(0, Number(nextOpening) || 0);
+          return { opening: op, issued: Math.min(prevIssued, op) };
+        };
+
+        const payload = {
+          id: editingProduct?.id || `prod-${serialNum}-${Date.now()}`,
+          serial: serialNum,
+          name: itemForm.name.trim(),
+          party: itemForm.party.trim() || 'AUREUM',
+          unitPrice: Math.max(0, Number(itemForm.unitPrice) || 0),
+          remark: itemForm.remark.trim(),
+          cats: {
+            MAT: buildCat('MAT', itemForm.matOpening),
+            Napkin: buildCat('Napkin', itemForm.napkinOpening),
+            RUNNER: buildCat('RUNNER', itemForm.runnerOpening),
+            Cushion: buildCat('Cushion', itemForm.cushionOpening),
+          },
+          image: itemForm.image || editingProduct?.image || createProductSvgDataUrl(serialNum, itemForm.name),
+          updatedAt: new Date().toISOString(),
+        };
+
+        const nextProducts = editingProduct
+          ? products.map((p) => (p.id === editingProduct.id ? payload : p))
+          : [payload, ...products];
+
+        setProducts(nextProducts);
+        pushCloudState(nextProducts, vouchers);
+        setShowItemModal(false);
+        setSelectedProductId(serialNum);
+        showToast(editingProduct ? 'Item updated.' : 'New item added.');
+      };
+
+      const handleDeleteItem = (prod) => {
+        if (!isAdmin) {
+          showToast('Admin PIN required to Delete items.', 'error');
+          return;
+        }
+        const nextProducts = products.filter((p) => p.id !== prod.id);
+        setProducts(nextProducts);
+        pushCloudState(nextProducts, vouchers);
+        showToast(`Deleted SL #${prod.serial} (${prod.name}).`);
+      };
+
+      const handleCsvImport = (file) => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const text = String(reader.result || '');
+            const lines = text.split(/\r?\n/).filter((l) => l.trim());
+            if (lines.length < 2) {
+              showToast('CSV has no data rows.', 'error');
+              return;
+            }
+            const imported = [];
+            for (let i = 1; i < lines.length; i++) {
+              const cols = parseCsvLine(lines[i]);
+              const serial = Number(cols[0]);
+              if (!Number.isInteger(serial) || serial < 1 || serial > 1000) continue;
+              const name = cols[1] || `Item #${serial}`;
+              const party = cols[2] || 'AUREUM';
+              const unitPrice = Math.max(0, Number(cols[3]) || 800);
+              const matOp = Math.max(0, Number(cols[4]) || 0);
+              const napOp = Math.max(0, Number(cols[5]) || 0);
+              const runOp = Math.max(0, Number(cols[6]) || 0);
+              const cusOp = Math.max(0, Number(cols[7]) || 0);
+              const remark = cols[8] || '';
+              imported.push({
+                id: `csv-${serial}-${i}`,
+                serial,
+                name,
+                party,
+                unitPrice,
+                remark,
+                cats: makeCategoryMap(matOp, napOp, runOp, cusOp),
+                image: createProductSvgDataUrl(serial, name),
+                updatedAt: new Date().toISOString(),
+              });
+            }
+            if (imported.length === 0) {
+              showToast('No valid serials (1–1000) found in CSV.', 'error');
+              return;
+            }
+            const mapBySerial = new Map(products.map((p) => [p.serial, p]));
+            for (const item of imported) {
+              mapBySerial.set(item.serial, item);
+            }
+            const merged = Array.from(mapBySerial.values()).sort((a, b) => a.serial - b.serial);
+            setProducts(merged);
+            pushCloudState(merged, vouchers);
+            showToast(`Imported ${imported.length} products from CSV.`);
+          } catch {
+            showToast('Failed to parse CSV.', 'error');
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      const handleExportCsv = () => {
+        const headers = [
+          'Serial',
+          'Item Name',
+          'Party',
+          'Unit Price',
+          'MAT Opening',
+          'MAT Issued',
+          'MAT Actual',
+          'Napkin Opening',
+          'Napkin Issued',
+          'Napkin Actual',
+          'RUNNER Opening',
+          'RUNNER Issued',
+          'RUNNER Actual',
+          'Cushion Opening',
+          'Cushion Issued',
+          'Cushion Actual',
+          'Total Actual',
+          'Remark',
+        ];
+        const rows = products
+          .slice()
+          .sort((a, b) => a.serial - b.serial)
+          .map((p) => {
+            const t = getProductTotals(p);
+            const row = [
+              p.serial,
+              `"${String(p.name).replace(/"/g, '""')}"`,
+              `"${String(p.party).replace(/"/g, '""')}"`,
+              p.unitPrice || 0,
+            ];
+            for (const cat of CATEGORIES) {
+              const op = p.cats?.[cat]?.opening || 0;
+              const is = p.cats?.[cat]?.issued || 0;
+              const ac = Math.max(0, op - is);
+              row.push(op, is, ac);
+            }
+            row.push(t.actual, `"${String(p.remark || '').replace(/"/g, '""')}"`);
+            return row.join(',');
+          });
+        const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'aureum-stock-export.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('CSV exported.');
+      };
+
+      const handleBackupJson = () => {
+        const payload = {
+          brand: 'AUREUM',
+          activeCollection,
+          exportedAt: new Date().toISOString(),
+          collections: collectionsData,
+          products,
+          vouchers,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `aureum-${activeCollection.toLowerCase()}-backup.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON backup downloaded.');
+      };
+
+      const handleRestoreJson = (file) => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            if (parsed.collections && (Array.isArray(parsed.collections.AOP?.products) || Array.isArray(parsed.collections.EMBROIDERY?.products))) {
+              const mergedCols = {
+                AOP: {
+                  products: Array.isArray(parsed.collections.AOP?.products) ? parsed.collections.AOP.products : collectionsData.AOP.products,
+                  vouchers: Array.isArray(parsed.collections.AOP?.vouchers) ? parsed.collections.AOP.vouchers : [],
+                  selectedProductId: parsed.collections.AOP?.selectedProductId ?? 1,
+                },
+                EMBROIDERY: {
+                  products: Array.isArray(parsed.collections.EMBROIDERY?.products) ? parsed.collections.EMBROIDERY.products : collectionsData.EMBROIDERY.products,
+                  vouchers: Array.isArray(parsed.collections.EMBROIDERY?.vouchers) ? parsed.collections.EMBROIDERY.vouchers : [],
+                  selectedProductId: parsed.collections.EMBROIDERY?.selectedProductId ?? 1,
+                },
+              };
+              setCollectionsData(mergedCols);
+              pushCloudState(mergedCols[activeCollection].products, mergedCols[activeCollection].vouchers, mergedCols);
+              showToast('Restored AOP & Embroidery JSON backup.');
+              return;
+            }
+            if (!Array.isArray(parsed.products)) {
+              showToast('Invalid JSON backup file.', 'error');
+              return;
+            }
+            setProducts(parsed.products);
+            if (Array.isArray(parsed.vouchers)) setVouchers(parsed.vouchers);
+            pushCloudState(parsed.products, Array.isArray(parsed.vouchers) ? parsed.vouchers : vouchers);
+            showToast(`Restored ${parsed.products.length} items into ${activeCollection}.`);
+          } catch {
+            showToast('Failed to read JSON backup.', 'error');
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      const handleImageUpload = (file, onDone) => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => onDone(reader.result);
+        reader.readAsDataURL(file);
+      };
+
+      const triggerPrint = () => {
+        window.print();
+      };
+
+      const featuredTotals = featuredProduct ? getProductTotals(featuredProduct) : { opening: 0, issued: 0, actual: 0 };
+
+      return React.createElement(
+        'div',
+        { className: 'min-h-screen flex flex-col bg-[#0b0f17] text-slate-100' },
+        // Toast
+        toast &&
+          React.createElement(
+            'div',
+            {
+              className: `no-print fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-xl text-sm font-semibold ${
+                toast.type === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+              }`,
+            },
+            toast.msg
+          ),
+
+        // Top Bar (matches Aureum screenshot aesthetic)
+        React.createElement(
+          'header',
+          { className: 'no-print sticky top-0 z-30 bg-[#0d131f]/95 backdrop-blur border-b border-slate-800' },
+          React.createElement(
+            'div',
+            { className: 'max-w-[1440px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5' },
+            React.createElement(
+              'div',
+              { className: 'flex flex-wrap items-center gap-2.5' },
+              React.createElement(AureumLogo, { compact: true }),
+              React.createElement('span', { className: 'text-sm font-semibold text-slate-200' }, 'Universal Stock App'),
+              React.createElement(
+                'div',
+                { className: 'inline-flex rounded-xl bg-[#0b0f17] p-1 border border-slate-800 gap-1' },
+                [
+                  { id: 'AOP', label: 'AOP' },
+                  { id: 'EMBROIDERY', label: 'Embroidery' },
+                ].map((col) =>
+                  React.createElement(
+                    'button',
+                    {
+                      key: col.id,
+                      type: 'button',
+                      onClick: () => setActiveCollection(col.id),
+                      className: `px-3 py-1 rounded-lg text-xs font-bold transition ${
+                        activeCollection === col.id
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`,
+                    },
+                    col.label
+                  )
+                )
+              )
+            ),
+            React.createElement(
+              'div',
+              { className: 'flex flex-wrap items-center gap-2' },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: openAddModal,
+                  className: 'px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold',
+                },
+                '+ Add Item'
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => openIssueForProduct(featuredProduct),
+                  className: 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold',
+                },
+                '− Issue Stock'
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => {
+                    if (vouchers[0]) setActiveVoucher(vouchers[0]);
+                    else showToast('No voucher yet. Issue stock first.', 'error');
+                  },
+                  className: 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold',
+                },
+                'Print Issued (1 Page)'
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: handleBackupJson,
+                  className: 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold',
+                },
+                'Backup JSON'
+              ),
+              React.createElement(
+                'label',
+                { className: 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer' },
+                'Restore',
+                React.createElement('input', {
+                  type: 'file',
+                  accept: 'application/json',
+                  onChange: (e) => handleRestoreJson(e.target.files?.[0]),
+                  className: 'hidden',
+                })
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: handleExportCsv,
+                  className: 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold',
+                },
+                'Export CSV'
+              ),
+              React.createElement(
+                'label',
+                { className: 'px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer' },
+                'Import CSV',
+                React.createElement('input', {
+                  type: 'file',
+                  accept: '.csv,text/csv',
+                  onChange: (e) => handleCsvImport(e.target.files?.[0]),
+                  className: 'hidden',
+                })
+              )
+            )
+          )
+        ),
+
+        // Main Content
+        React.createElement(
+          'main',
+          { className: 'max-w-[1440px] w-full mx-auto px-4 py-4 space-y-4 flex-1' },
+          // KPI Row
+          React.createElement(
+            'section',
+            { className: 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3' },
+            [
+              { label: 'TOTAL ITEMS', value: stats.totalItems, color: 'text-white' },
+              { label: 'OPENING PCS', value: stats.openingPcs, color: 'text-white' },
+              { label: 'ISSUED PCS', value: stats.issuedPcs, color: 'text-white' },
+              { label: 'ACTUAL PCS', value: stats.actualPcs, color: 'text-emerald-400' },
+              { label: 'LOW / OUT', value: `${stats.outCount} / ${products.length}`, color: 'text-rose-400', sub: 'OUT' },
+            ].map((k) =>
+              React.createElement(
+                'div',
+                { key: k.label, className: 'bg-[#111827] border border-slate-800 rounded-2xl p-4' },
+                React.createElement('p', { className: 'text-[11px] font-semibold uppercase tracking-wider text-slate-400' }, k.label),
+                React.createElement(
+                  'p',
+                  { className: `text-2xl font-extrabold mt-1 ${k.color}` },
+                  k.value,
+                  k.sub && React.createElement('span', { className: 'text-sm font-bold text-slate-400 ml-1' }, k.sub)
+                )
+              )
+            )
+          ),
+
+          // Spotlight Product Card
+          featuredProduct &&
+            React.createElement(
+              'section',
+              { className: 'bg-[#111827] border border-slate-800 rounded-2xl p-4 sm:p-5' },
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-center' },
+                React.createElement(
+                  'div',
+                  { className: 'lg:col-span-3' },
+                  React.createElement(
+                    'div',
+                    {
+                      onClick: () =>
+                        setLightboxImage({
+                          src: featuredProduct.image,
+                          title: `SL #${featuredProduct.serial} — ${featuredProduct.name}`,
+                        }),
+                      title: 'Click to view full picture',
+                      className: 'h-48 sm:h-56 rounded-xl bg-[#0b0f17] border border-slate-800 flex items-center justify-center p-2 overflow-hidden cursor-zoom-in',
+                    },
+                    React.createElement('img', {
+                      src: featuredProduct.image,
+                      alt: featuredProduct.name,
+                      className: 'max-h-full max-w-full object-contain',
+                    })
+                  )
+                ),
+                React.createElement(
+                  'div',
+                  { className: 'lg:col-span-9 space-y-3' },
+                  React.createElement(
+                    'div',
+                    { className: 'flex flex-wrap items-start justify-between gap-2' },
+                    React.createElement(
+                      'div',
+                      null,
+                      React.createElement('h2', { className: 'text-2xl font-extrabold text-sky-400' }, featuredProduct.name),
+                      React.createElement(
+                        'p',
+                        { className: 'text-xs text-slate-400' },
+                        `[${activeCollection}] SL #${featuredProduct.serial} • Buyer: ${featuredProduct.party} • Unit Price: ${formatBDT(featuredProduct.unitPrice)}`
+                      )
+                    ),
+                    React.createElement(
+                      'div',
+                      { className: 'flex items-center gap-2' },
+                      React.createElement(
+                        'button',
+                        {
+                          type: 'button',
+                          onClick: () => setInfoProduct(featuredProduct),
+                          className: 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200',
+                        },
+                        'Full Info'
+                      ),
+                      React.createElement(
+                        'span',
+                        {
+                          className: `px-2.5 py-1 rounded-md text-xs font-bold ${
+                            featuredTotals.actual === 0
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                          }`,
+                        },
+                        featuredTotals.actual === 0 ? 'OUT' : 'OK'
+                      )
+                    )
+                  ),
+                  React.createElement(
+                    'div',
+                    { className: 'grid grid-cols-2 sm:grid-cols-4 gap-2.5' },
+                    CATEGORIES.map((cat) => {
+                      const entry = featuredProduct.cats?.[cat] || { opening: 0, issued: 0 };
+                      const actual = Math.max(0, entry.opening - entry.issued);
+                      return React.createElement(
+                        'div',
+                        { key: cat, className: 'bg-[#0b0f17] border border-slate-800 rounded-xl p-3' },
+                        React.createElement('p', { className: 'text-[11px] font-bold uppercase text-slate-400' }, `${cat} ACTUAL`),
+                        React.createElement('p', { className: 'text-xl font-extrabold text-emerald-400 mt-0.5' }, actual),
+                        React.createElement('p', { className: 'text-[11px] text-slate-500 mt-0.5' }, `Op: ${entry.opening} · Is: ${entry.issued}`)
+                      );
+                    })
+                  ),
+                  React.createElement(
+                    'div',
+                    { className: 'flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1' },
+                    React.createElement('span', null, `Remark: ${featuredProduct.remark || '—'}`),
+                    React.createElement('span', { className: 'font-bold text-slate-200' }, `Total Actual: ${featuredTotals.actual} Pcs`)
+                  )
+                )
+              )
+            ),
+
+          // Search, Status Filter & Tab Switcher Bar
+          React.createElement(
+            'section',
+            { className: 'flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5' },
+            React.createElement('input', {
+              type: 'text',
+              value: search,
+              onChange: (e) => setSearch(e.target.value),
+              placeholder: `Search ${activeCollection} SL (1–1000), Item Name, Buyer, Remark...`,
+              className:
+                'flex-1 bg-[#111827] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500',
+            }),
+            React.createElement(
+              'div',
+              { className: 'flex flex-wrap items-center gap-2' },
+              React.createElement(
+                'select',
+                {
+                  value: statusFilter,
+                  onChange: (e) => setStatusFilter(e.target.value),
+                  className: 'bg-[#111827] border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-slate-200',
+                },
+                React.createElement('option', { value: 'ALL' }, 'All Status'),
+                React.createElement('option', { value: 'OK' }, 'OK (>15)'),
+                React.createElement('option', { value: 'LOW' }, 'LOW (1–15)'),
+                React.createElement('option', { value: 'OUT' }, 'OUT (0)')
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => setActiveTab('inventory'),
+                  className: `px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+                    activeTab === 'inventory'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-[#111827] border border-slate-800 text-slate-200 hover:bg-slate-800'
+                  }`,
+                },
+                'Inventory'
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => setActiveTab('log'),
+                  className: `px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+                    activeTab === 'log'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-[#111827] border border-slate-800 text-slate-200 hover:bg-slate-800'
+                  }`,
+                },
+                `Issue Log (${vouchers.length})`
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => setActiveTab('guide'),
+                  className: `px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+                    activeTab === 'guide'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-[#111827] border border-slate-800 text-slate-200 hover:bg-slate-800'
+                  }`,
+                },
+                'Drive Guide'
+              )
+            )
+          ),
+
+          // Tab 1: Full Inventory Table (AOP & Embroidery)
+          activeTab === 'inventory' &&
+            React.createElement(
+              'section',
+              { className: 'bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden' },
+              React.createElement(
+                'div',
+                { className: 'overflow-x-auto' },
+                React.createElement(
+                  'table',
+                  { className: 'w-full text-left border-collapse text-xs sm:text-sm min-w-[1040px]' },
+                  React.createElement(
+                    'thead',
+                    null,
+                    React.createElement(
+                      'tr',
+                      { className: 'bg-[#0d131f] border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400' },
+                      React.createElement('th', { className: 'py-3 px-3' }, 'SL'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'IMG'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'ITEM NAME'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'BUYER'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'MAT OP/IS/ACT'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'NAPKIN OP/IS/ACT'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'RUNNER OP/IS/ACT'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'CUSHION OP/IS/ACT'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'ACTUAL TOTAL'),
+                      React.createElement('th', { className: 'py-3 px-3' }, 'STATUS'),
+                      React.createElement('th', { className: 'py-3 px-3 text-right' }, 'ACTIONS')
+                    )
+                  ),
+                  React.createElement(
+                    'tbody',
+                    { className: 'divide-y divide-slate-800/80' },
+                    filteredProducts.length === 0
+                      ? React.createElement(
+                          'tr',
+                          null,
+                          React.createElement(
+                            'td',
+                            { colSpan: 11, className: 'py-10 text-center text-slate-400' },
+                            `No ${activeCollection} items match your search or filter.`
+                          )
+                        )
+                      : filteredProducts.map((p) => {
+                          const totals = getProductTotals(p);
+                          const isSelected = featuredProduct?.id === p.id;
+                          const statusBadge =
+                            totals.actual === 0
+                              ? { label: 'OUT', cls: 'bg-rose-500/20 text-rose-300' }
+                              : totals.actual <= 15
+                              ? { label: 'LOW', cls: 'bg-amber-500/20 text-amber-300' }
+                              : { label: 'OK', cls: 'bg-emerald-500/20 text-emerald-300' };
+
+                          const renderCatCell = (catName) => {
+                            const e = p.cats?.[catName] || { opening: 0, issued: 0 };
+                            const act = Math.max(0, e.opening - e.issued);
+                            return React.createElement(
+                              'td',
+                              { key: catName, className: 'py-3 px-3 whitespace-nowrap text-slate-300' },
+                              `${e.opening} / ${e.issued} / `,
+                              React.createElement('span', { className: 'font-bold text-emerald-400' }, act)
+                            );
+                          };
+
+                          return React.createElement(
+                            'tr',
+                            {
+                              key: p.id,
+                              onClick: () => setSelectedProductId(p.serial),
+                              className: `cursor-pointer transition ${
+                                isSelected ? 'bg-emerald-950/30' : 'hover:bg-slate-800/40'
+                              }`,
+                            },
+                            React.createElement('td', { className: 'py-3 px-3 font-semibold text-slate-200' }, p.serial),
+                            React.createElement(
+                              'td',
+                              {
+                                className: 'py-3 px-3',
+                                onClick: (e) => {
+                                  e.stopPropagation();
+                                  setLightboxImage({ src: p.image, title: `SL #${p.serial} — ${p.name}` });
+                                },
+                              },
+                              React.createElement('img', {
+                                src: p.image,
+                                alt: p.name,
+                                className: 'w-11 h-11 rounded-lg object-contain bg-[#0b0f17] border border-slate-700 p-0.5 cursor-zoom-in',
+                              })
+                            ),
+                            React.createElement(
+                              'td',
+                              { className: 'py-3 px-3 font-bold text-white whitespace-nowrap' },
+                              p.name
+                            ),
+                            React.createElement('td', { className: 'py-3 px-3 text-slate-300 whitespace-nowrap' }, p.party),
+                            renderCatCell('MAT'),
+                            renderCatCell('Napkin'),
+                            renderCatCell('RUNNER'),
+                            renderCatCell('Cushion'),
+                            React.createElement('td', { className: 'py-3 px-3 font-extrabold text-white' }, totals.actual),
+                            React.createElement(
+                              'td',
+                              { className: 'py-3 px-3' },
+                              React.createElement(
+                                'span',
+                                { className: `px-2.5 py-1 rounded-md text-xs font-bold ${statusBadge.cls}` },
+                                statusBadge.label
+                              )
+                            ),
+                            React.createElement(
+                              'td',
+                              {
+                                className: 'py-3 px-3 text-right whitespace-nowrap',
+                                onClick: (e) => e.stopPropagation(),
+                              },
+                              React.createElement(
+                                'div',
+                                { className: 'inline-flex items-center gap-1.5' },
+                                React.createElement(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    onClick: () => openIssueForProduct(p),
+                                    className: 'px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold',
+                                  },
+                                  'Issue'
+                                ),
+                                React.createElement(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    onClick: () => openEditModal(p),
+                                    className: 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold',
+                                  },
+                                  'Edit'
+                                ),
+                                React.createElement(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    onClick: () => handleDeleteItem(p),
+                                    className: 'px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 border border-rose-800 text-rose-200 text-xs font-semibold',
+                                  },
+                                  'Del'
+                                )
+                              )
+                            )
+                          );
+                        })
+                  )
+                )
+              )
+            ),
+
+          // Tab 2: Issue Log & PDF Vouchers
+          activeTab === 'log' &&
+            React.createElement(
+              'section',
+              { className: 'bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3' },
+              React.createElement(
+                'div',
+                { className: 'flex items-center justify-between' },
+                React.createElement('h3', { className: 'text-base font-bold text-white' }, 'Issue Log & Printable Vouchers'),
+                React.createElement('span', { className: 'text-xs text-slate-400' }, `${vouchers.length} vouchers recorded`)
+              ),
+              vouchers.length === 0
+                ? React.createElement(
+                    'p',
+                    { className: 'text-sm text-slate-400 py-8 text-center' },
+                    'No stock issued yet. Click "− Issue Stock" to deduct stock and generate a PDF voucher.'
+                  )
+                : React.createElement(
+                    'div',
+                    { className: 'divide-y divide-slate-800' },
+                    vouchers.map((v) => {
+                      const itemsList = Array.isArray(v.items) ? v.items : [];
+                      const itemSummary = itemsList
+                        .map((it) => `SL #${it.serial} ${it.productName} (${it.rowQty} pcs)`)
+                        .join(', ');
+                      return React.createElement(
+                        'div',
+                        { key: v.id, className: 'py-3 flex flex-wrap items-center justify-between gap-3' },
+                        React.createElement(
+                          'div',
+                          null,
+                          React.createElement(
+                            'p',
+                            { className: 'font-bold text-white' },
+                            `${v.id} • Buyer (ক্রেতা): ${v.buyerName || v.party} • Seller (বিক্রেতা): ${v.sellerName || v.issuedBy}`
+                          ),
+                          React.createElement(
+                            'p',
+                            { className: 'text-xs text-slate-400' },
+                            `${itemSummary || `${v.productName} (${v.issueQty} pcs)`} • Payment: ${v.paymentStatus} • ${v.createdAt}`
+                          )
+                        ),
+                        React.createElement(
+                          'div',
+                          { className: 'flex items-center gap-3' },
+                          React.createElement('span', { className: 'font-bold text-emerald-400' }, formatBDT(v.total)),
+                          React.createElement(
+                            'button',
+                            {
+                              onClick: () => setActiveVoucher(v),
+                              className: 'px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold',
+                            },
+                            'Open / PDF'
+                          )
+                        )
+                      );
+                    })
+                  )
+            ),
+
+          // Tab 3: Firebase Cloud Sync & Setup Guide
+          activeTab === 'guide' &&
+            React.createElement(
+              'section',
+              { className: 'bg-[#111827] border border-slate-800 rounded-2xl p-5 space-y-4' },
+              React.createElement(
+                'div',
+                null,
+                React.createElement('h3', { className: 'text-base font-bold text-white' }, 'Firebase Cloud Sync (Multi-Device Live Sync)'),
+                React.createElement(
+                  'p',
+                  { className: 'text-xs text-slate-400 mt-1' },
+                  'Paste your Firebase web config JSON below so 2 Admins and 6 Users share live stock & vouchers across Android, iPhone, iPad, Mac & PC.'
+                )
+              ),
+              React.createElement(
+                'form',
+                { onSubmit: connectCustomFirebase, className: 'space-y-3' },
+                React.createElement('textarea', {
+                  rows: 4,
+                  value: firebaseConfigText,
+                  onChange: (e) => setFirebaseConfigText(e.target.value),
+                  placeholder: '{"apiKey":"...","authDomain":"...","projectId":"..."}',
+                  className:
+                    'w-full bg-[#0b0f17] border border-slate-700 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500',
+                }),
+                React.createElement(
+                  'button',
+                  {
+                    type: 'submit',
+                    className: 'px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold',
+                  },
+                  'Connect Firebase Sync'
+                )
+              ),
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-300' },
+                React.createElement(
+                  'div',
+                  { className: 'p-3.5 rounded-xl bg-[#0b0f17] border border-slate-800 space-y-1' },
+                  React.createElement('p', { className: 'font-bold text-emerald-400' }, '2 Admins (Full Access)'),
+                  React.createElement('p', null, '• Admin 1 (Tanvir) • Admin 2 (Nadia)'),
+                  React.createElement('p', { className: 'text-slate-400' }, 'Add/Edit/Delete items, import/export CSV & JSON, issue stock, print PDF vouchers.')
+                ),
+                React.createElement(
+                  'div',
+                  { className: 'p-3.5 rounded-xl bg-[#0b0f17] border border-slate-800 space-y-1' },
+                  React.createElement('p', { className: 'font-bold text-sky-400' }, '6 Users (Issue & Voucher Access)'),
+                  React.createElement('p', null, '• User 1–6 (Rakib, Sumaiya, Imran, Farzana, Mehedi, Mitu)'),
+                  React.createElement('p', { className: 'text-slate-400' }, 'Search stock, deduct issue quantities, generate PDF vouchers, sync online.')
+                )
+              )
+            ),
+
+          // Role & 8-User Auto-Sync Bar (matches screenshot bottom bar)
+          React.createElement(
+            'section',
+            { className: 'bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3' },
+            React.createElement(
+              'h3',
+              { className: 'text-sm font-bold text-white' },
+              'Role & 8-User Auto-Sync Settings (2 Admins + 6 Users)'
+            ),
+            React.createElement(
+              'div',
+              { className: 'grid grid-cols-1 md:grid-cols-3 gap-3' },
+              React.createElement(
+                'select',
+                {
+                  value: isAdmin ? 'admin' : 'user',
+                  onChange: (e) => handleRoleSelect(e.target.value),
+                  className: 'bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white',
+                },
+                React.createElement('option', { value: 'user' }, 'User (View & Issue Only)'),
+                React.createElement('option', { value: 'admin' }, 'Admin (Full Edit & Sync)')
+              ),
+              React.createElement('input', {
+                type: 'password',
+                value: pinInput,
+                onChange: (e) => {
+                  setPinInput(e.target.value);
+                  setAdminPinInput(e.target.value);
+                },
+                placeholder: 'Enter PIN / Password (Admin default: 2026)',
+                className: 'bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white',
+              }),
+              React.createElement(
+                'select',
+                {
+                  value: currentUser.id,
+                  onChange: (e) => {
+                    const picked = teamUsers.find((u) => u.id === e.target.value) || teamUsers[2];
+                    const requiredPin = userPins[picked.id];
+                    if (picked.role === 'admin' && pinInput !== requiredPin && adminPinInput !== adminPin) {
+                      showToast(`Enter ${picked.name} PIN (${requiredPin}) to switch.`, 'error');
+                      return;
+                    }
+                    setCurrentUser(picked);
+                    if (picked.id === 'admin-1' || picked.canEditCredentials) {
+                      handleSelectMemberForEdit(picked.id);
+                    }
+                    showToast(`Active user: ${picked.name}`);
+                  },
+                  className: 'bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white',
+                },
+                teamUsers.map((u) => React.createElement('option', { key: u.id, value: u.id }, `${u.name} (${u.badge})`))
+              )
+            ),
+            isGautomSignedIn &&
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-1 md:grid-cols-4 gap-2.5 pt-2 border-t border-slate-800' },
+                React.createElement(
+                  'select',
+                  {
+                    value: editingMemberId,
+                    onChange: (e) => handleSelectMemberForEdit(e.target.value),
+                    className: 'bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white',
+                  },
+                  teamUsers.map((u) => React.createElement('option', { key: u.id, value: u.id }, `Edit: ${u.name}`))
+                ),
+                React.createElement('input', {
+                  type: 'text',
+                  value: editingMemberName,
+                  onChange: (e) => setEditingMemberName(e.target.value),
+                  placeholder: 'Member Name',
+                  className: 'bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white',
+                }),
+                React.createElement('input', {
+                  type: 'text',
+                  value: editingMemberPin,
+                  onChange: (e) => setEditingMemberPin(e.target.value),
+                  placeholder: 'Password / PIN',
+                  className: 'bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white',
+                }),
+                React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: handleSaveMemberNameAndPin,
+                    className: 'px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold',
+                  },
+                  'Save Name & PIN'
+                )
+              ),
+            React.createElement(
+              'div',
+              { className: 'flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-400' },
+              React.createElement(
+                'span',
+                null,
+                `Active: ${currentUser.name} (${currentUser.badge}) • Sync Status: ${syncStatus}`
+              ),
+              React.createElement(
+                'span',
+                { className: 'text-slate-500' },
+                'Default PINs: Admins = 2026 • Users 1–6 = 1001–1006'
+              )
+            )
+          )
+        ),
+
+        // Issue Stock Modal (Multi-Product & 4-Category Simultaneous Issue)
+        issueModalOpen &&
+          React.createElement(
+            'div',
+            { className: 'no-print fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto' },
+            React.createElement(
+              'form',
+              {
+                onSubmit: handleConfirmIssue,
+                className: 'bg-[#111827] border border-slate-700 rounded-2xl max-w-4xl w-full p-5 space-y-4 my-auto max-h-[92vh] overflow-y-auto',
+              },
+              React.createElement(
+                'div',
+                { className: 'flex items-center justify-between border-b border-slate-800 pb-3' },
+                React.createElement(
+                  'div',
+                  null,
+                  React.createElement('h3', { className: 'text-lg font-bold text-white' }, 'Multi-Item & 4-Category Issue Voucher'),
+                  React.createElement(
+                    'p',
+                    { className: 'text-xs text-slate-400' },
+                    'Enter Buyer & Seller names, sell multiple products, and issue MAT, Napkin, RUNNER & Cushion together.'
+                  )
+                ),
+                React.createElement('button', { type: 'button', onClick: () => setIssueModalOpen(false), className: 'text-slate-400 text-lg' }, '✕')
+              ),
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3' },
+                React.createElement(
+                  'label',
+                  { className: 'block text-xs text-slate-300 font-semibold' },
+                  'Buyer / ক্রেতার নাম *',
+                  React.createElement('input', {
+                    type: 'text',
+                    required: true,
+                    value: issueBuyer,
+                    onChange: (e) => setIssueBuyer(e.target.value),
+                    placeholder: 'Enter buyer name',
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white',
+                  })
+                ),
+                React.createElement(
+                  'label',
+                  { className: 'block text-xs text-slate-300 font-semibold' },
+                  'Seller / বিক্রেতার নাম *',
+                  React.createElement('input', {
+                    type: 'text',
+                    required: true,
+                    value: issueSeller,
+                    onChange: (e) => setIssueSeller(e.target.value),
+                    placeholder: 'Enter seller name',
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white',
+                  })
+                ),
+                React.createElement(
+                  'label',
+                  { className: 'block text-xs text-slate-300 font-semibold' },
+                  'Payment Status',
+                  React.createElement(
+                    'select',
+                    {
+                      value: issuePayment,
+                      onChange: (e) => setIssuePayment(e.target.value),
+                      className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white',
+                    },
+                    React.createElement('option', { value: 'Cash' }, 'Cash'),
+                    React.createElement('option', { value: 'Online Paid' }, 'Online Paid')
+                  )
+                ),
+                React.createElement(
+                  'label',
+                  { className: 'block text-xs text-slate-300 font-semibold' },
+                  'Challan / Ref',
+                  React.createElement('input', {
+                    type: 'text',
+                    value: issueChallan,
+                    onChange: (e) => setIssueChallan(e.target.value),
+                    placeholder: 'CH-001',
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white',
+                  })
+                )
+              ),
+              React.createElement(
+                'div',
+                { className: 'space-y-3' },
+                React.createElement(
+                  'div',
+                  { className: 'flex flex-wrap items-center justify-between gap-2' },
+                  React.createElement('span', { className: 'text-xs font-bold uppercase tracking-wider text-slate-400' }, 'Products & 4-Category Quantities'),
+                  React.createElement(
+                    'div',
+                    { className: 'flex flex-wrap items-center gap-2' },
+                    React.createElement(
+                      'button',
+                      {
+                        type: 'button',
+                        onClick: loadHydraRustBlackBundle,
+                        className: 'px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold',
+                      },
+                      'Bundle: Hydra + Rust foil + Black batik'
+                    ),
+                    React.createElement(
+                      'button',
+                      {
+                        type: 'button',
+                        onClick: addIssueRow,
+                        className: 'px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold',
+                      },
+                      '+ Add Product Row'
+                    )
+                  )
+                ),
+                issueDraftSummary.lines.map((line, idx) => {
+                  const prod = line.product;
+                  return React.createElement(
+                    'div',
+                    {
+                      key: line.rowId,
+                      className: 'bg-[#0b0f17] border border-slate-800 rounded-xl p-3.5 space-y-3',
+                    },
+                    React.createElement(
+                      'div',
+                      { className: 'flex flex-wrap items-center justify-between gap-2' },
+                      React.createElement(
+                        'div',
+                        { className: 'flex items-center gap-3 flex-1 min-w-[240px]' },
+                        React.createElement('span', { className: 'text-xs font-bold text-emerald-400' }, `#${idx + 1}`),
+                        React.createElement('img', {
+                          src: prod?.image || createProductSvgDataUrl(1, 'ITEM'),
+                          alt: prod?.name || 'Product',
+                          onClick: () =>
+                            prod &&
+                            setLightboxImage({
+                              src: prod.image,
+                              title: `SL #${prod.serial} — ${prod.name}`,
+                            }),
+                          title: 'Click to view full picture',
+                          className: 'w-12 h-12 rounded-lg object-contain bg-[#111827] p-0.5 border border-slate-700 shrink-0 cursor-zoom-in',
+                        }),
+                        React.createElement(
+                          'select',
+                          {
+                            value: line.rowId ? issueRows.find((r) => r.rowId === line.rowId)?.productId || '' : '',
+                            onChange: (e) => updateIssueRowProduct(line.rowId, e.target.value),
+                            className: 'flex-1 bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white',
+                          },
+                          products
+                            .slice()
+                            .sort((a, b) => a.serial - b.serial)
+                            .map((p) =>
+                              React.createElement(
+                                'option',
+                                { key: p.id, value: p.id },
+                                `SL #${p.serial} — ${p.name} (${p.party})`
+                              )
+                            )
+                        )
+                      ),
+                      React.createElement(
+                        'div',
+                        { className: 'flex items-center gap-3' },
+                        React.createElement(
+                          'span',
+                          { className: 'text-xs font-bold text-slate-200' },
+                          `Row Qty: ${line.rowQty} • Subtotal: ${formatBDT(line.rowSubtotal)}`
+                        ),
+                        React.createElement(
+                          'button',
+                          {
+                            type: 'button',
+                            onClick: () => removeIssueRow(line.rowId),
+                            className: 'px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 border border-rose-800 text-rose-200 text-xs',
+                          },
+                          'Remove'
+                        )
+                      )
+                    ),
+                    React.createElement(
+                      'div',
+                      { className: 'grid grid-cols-2 lg:grid-cols-4 gap-2.5' },
+                      CATEGORIES.map((cat) => {
+                        const info = line.catBreakdown[cat];
+                        return React.createElement(
+                          'div',
+                          { key: cat, className: 'bg-[#111827] border border-slate-800 rounded-lg p-2.5 space-y-1.5' },
+                          React.createElement(
+                            'div',
+                            { className: 'flex items-center justify-between text-[11px]' },
+                            React.createElement('span', { className: 'font-bold text-slate-200' }, cat),
+                            React.createElement('span', { className: 'text-emerald-400' }, `Avail: ${info.available}`)
+                          ),
+                          React.createElement(
+                            'div',
+                            { className: 'grid grid-cols-2 gap-1.5' },
+                            React.createElement(
+                              'label',
+                              { className: 'text-[10px] text-slate-400' },
+                              'Qty',
+                              React.createElement('input', {
+                                type: 'number',
+                                min: 0,
+                                max: info.available,
+                                value: info.qty,
+                                onChange: (e) => updateIssueRowQty(line.rowId, cat, e.target.value),
+                                className: 'mt-0.5 w-full bg-[#0b0f17] border border-slate-700 rounded px-2 py-1 text-xs text-white',
+                              })
+                            ),
+                            React.createElement(
+                              'label',
+                              { className: 'text-[10px] text-slate-400' },
+                              'Price (৳)',
+                              React.createElement('input', {
+                                type: 'number',
+                                min: 0,
+                                value: info.price,
+                                onChange: (e) => updateIssueRowPrice(line.rowId, cat, e.target.value),
+                                className: 'mt-0.5 w-full bg-[#0b0f17] border border-slate-700 rounded px-2 py-1 text-xs text-white',
+                              })
+                            )
+                          ),
+                          React.createElement(
+                            'p',
+                            { className: 'text-[11px] text-slate-400 text-right' },
+                            `Sub: ${formatBDT(info.subtotal)}`
+                          )
+                        );
+                      })
+                    )
+                  );
+                })
+              ),
+              React.createElement(
+                'label',
+                { className: 'block text-xs text-slate-300' },
+                'Remark',
+                React.createElement('input', {
+                  type: 'text',
+                  value: issueRemark,
+                  onChange: (e) => setIssueRemark(e.target.value),
+                  placeholder: 'Delivery or billing note',
+                  className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white',
+                })
+              ),
+              React.createElement(
+                'div',
+                { className: 'flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800' },
+                React.createElement(
+                  'div',
+                  { className: 'text-sm' },
+                  React.createElement('span', { className: 'text-slate-400' }, `Total Qty: ${issueDraftSummary.totalQty} pcs • Grand Total: `),
+                  React.createElement('span', { className: 'text-xl font-extrabold text-emerald-400' }, formatBDT(issueDraftSummary.grandTotal))
+                ),
+                React.createElement(
+                  'div',
+                  { className: 'flex gap-2' },
+                  React.createElement(
+                    'button',
+                    { type: 'button', onClick: () => setIssueModalOpen(false), className: 'px-4 py-2 rounded-xl bg-slate-800 text-sm' },
+                    'Cancel'
+                  ),
+                  React.createElement(
+                    'button',
+                    { type: 'submit', className: 'px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold' },
+                    'Deduct Stock & Voucher'
+                  )
+                )
+              )
+            )
+          ),
+
+        // Add / Edit Item Modal (Admin)
+        showItemModal &&
+          React.createElement(
+            'div',
+            { className: 'no-print fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto' },
+            React.createElement(
+              'form',
+              {
+                onSubmit: handleSaveItem,
+                className: 'bg-[#111827] border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-3',
+              },
+              React.createElement(
+                'div',
+                { className: 'flex items-center justify-between' },
+                React.createElement('h3', { className: 'text-lg font-bold text-white' }, editingProduct ? 'Edit Item' : 'Add New Item'),
+                React.createElement('button', { type: 'button', onClick: () => setShowItemModal(false), className: 'text-slate-400' }, '✕')
+              ),
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-2 gap-3' },
+                React.createElement(
+                  'label',
+                  { className: 'text-xs text-slate-300' },
+                  'Serial (1–1000)',
+                  React.createElement('input', {
+                    type: 'number',
+                    min: 1,
+                    max: 1000,
+                    required: true,
+                    value: itemForm.serial,
+                    onChange: (e) => setItemForm({ ...itemForm, serial: e.target.value }),
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm',
+                  })
+                ),
+                React.createElement(
+                  'label',
+                  { className: 'text-xs text-slate-300' },
+                  'Unit Price (৳)',
+                  React.createElement('input', {
+                    type: 'number',
+                    min: 0,
+                    value: itemForm.unitPrice,
+                    onChange: (e) => setItemForm({ ...itemForm, unitPrice: e.target.value }),
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm',
+                  })
+                )
+              ),
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-2 gap-3' },
+                React.createElement(
+                  'label',
+                  { className: 'text-xs text-slate-300' },
+                  'Item Name',
+                  React.createElement('input', {
+                    type: 'text',
+                    required: true,
+                    value: itemForm.name,
+                    onChange: (e) => setItemForm({ ...itemForm, name: e.target.value }),
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm',
+                  })
+                ),
+                React.createElement(
+                  'label',
+                  { className: 'text-xs text-slate-300' },
+                  'Party / Buyer',
+                  React.createElement('input', {
+                    type: 'text',
+                    value: itemForm.party,
+                    onChange: (e) => setItemForm({ ...itemForm, party: e.target.value }),
+                    className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm',
+                  })
+                )
+              ),
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-2 sm:grid-cols-4 gap-2' },
+                [
+                  { key: 'matOpening', label: 'MAT Op' },
+                  { key: 'napkinOpening', label: 'Napkin Op' },
+                  { key: 'runnerOpening', label: 'RUNNER Op' },
+                  { key: 'cushionOpening', label: 'Cushion Op' },
+                ].map((f) =>
+                  React.createElement(
+                    'label',
+                    { key: f.key, className: 'text-xs text-slate-300' },
+                    f.label,
+                    React.createElement('input', {
+                      type: 'number',
+                      min: 0,
+                      value: itemForm[f.key],
+                      onChange: (e) => setItemForm({ ...itemForm, [f.key]: e.target.value }),
+                      className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-2.5 py-2 text-sm',
+                    })
+                  )
+                )
+              ),
+              React.createElement(
+                'label',
+                { className: 'block text-xs text-slate-300' },
+                'Remark',
+                React.createElement('input', {
+                  type: 'text',
+                  value: itemForm.remark,
+                  onChange: (e) => setItemForm({ ...itemForm, remark: e.target.value }),
+                  className: 'mt-1 w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm',
+                })
+              ),
+              React.createElement(
+                'label',
+                { className: 'block text-xs text-slate-300' },
+                'Product Picture',
+                React.createElement('input', {
+                  type: 'file',
+                  accept: 'image/*',
+                  onChange: (e) => handleImageUpload(e.target.files?.[0], (img) => setItemForm({ ...itemForm, image: img })),
+                  className: 'mt-1 w-full text-xs text-slate-400',
+                })
+              ),
+              React.createElement(
+                'div',
+                { className: 'flex justify-end gap-2 pt-2' },
+                React.createElement(
+                  'button',
+                  { type: 'button', onClick: () => setShowItemModal(false), className: 'px-4 py-2 rounded-xl bg-slate-800 text-sm' },
+                  'Cancel'
+                ),
+                React.createElement(
+                  'button',
+                  { type: 'submit', className: 'px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-sm font-bold' },
+                  'Save Item'
+                )
+              )
+            )
+          ),
+
+        // Full Product Information Modal
+        infoProduct &&
+          React.createElement(
+            'div',
+            { className: 'no-print fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4' },
+            React.createElement(
+              'div',
+              { className: 'bg-[#111827] border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4' },
+              React.createElement(
+                'div',
+                { className: 'flex items-center justify-between' },
+                React.createElement('h3', { className: 'text-lg font-bold text-white' }, `SL #${infoProduct.serial} — ${infoProduct.name}`),
+                React.createElement('button', { onClick: () => setInfoProduct(null), className: 'text-slate-400' }, '✕')
+              ),
+              React.createElement('img', {
+                src: infoProduct.image,
+                alt: infoProduct.name,
+                onClick: () =>
+                  setLightboxImage({
+                    src: infoProduct.image,
+                    title: `SL #${infoProduct.serial} — ${infoProduct.name}`,
+                  }),
+                title: 'Click to view full picture',
+                className: 'w-full h-64 object-contain bg-[#0b0f17] p-2 rounded-xl border border-slate-800 cursor-zoom-in',
+              }),
+              React.createElement(
+                'div',
+                { className: 'grid grid-cols-2 gap-2 text-xs' },
+                React.createElement('div', { className: 'p-3 rounded-xl bg-[#0b0f17] border border-slate-800' }, `Buyer: ${infoProduct.party}`),
+                React.createElement('div', { className: 'p-3 rounded-xl bg-[#0b0f17] border border-slate-800' }, `Unit Price: ${formatBDT(infoProduct.unitPrice)}`),
+                CATEGORIES.map((cat) => {
+                  const e = infoProduct.cats?.[cat] || { opening: 0, issued: 0 };
+                  return React.createElement(
+                    'div',
+                    { key: cat, className: 'p-3 rounded-xl bg-[#0b0f17] border border-slate-800' },
+                    `${cat}: Op ${e.opening} / Is ${e.issued} / Act ${Math.max(0, e.opening - e.issued)}`
+                  );
+                }),
+                React.createElement(
+                  'div',
+                  { className: 'p-3 rounded-xl bg-[#0b0f17] border border-slate-800 col-span-2' },
+                  `Remark: ${infoProduct.remark || '—'}`
+                )
+              )
+            )
+          ),
+
+        // Dedicated Print / PDF Voucher Modal
+        activeVoucher &&
+          React.createElement(
+            'div',
+            { className: 'fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto' },
+            React.createElement(
+              'div',
+              { className: 'bg-[#111827] border border-slate-700 rounded-2xl max-w-3xl w-full p-5 space-y-4 my-auto' },
+              React.createElement(
+                'div',
+                { id: 'print-area', className: 'voucher-sheet rounded-xl p-6 space-y-4' },
+                React.createElement(
+                  'div',
+                  { className: 'flex items-start justify-between border-b border-slate-200 pb-3' },
+                  React.createElement(
+                    'div',
+                    { className: 'flex items-center gap-3' },
+                    React.createElement(
+                      'svg',
+                      {
+                        width: 40,
+                        height: 40,
+                        viewBox: '0 0 64 64',
+                        fill: 'none',
+                        'aria-hidden': 'true',
+                        className: 'shrink-0',
+                      },
+                      React.createElement('path', {
+                        d: 'M34 6C20 6 10 17 10 31c0 11 7 20 17 24l3-9c-6-3-10-9-10-16 0-9 6-16 14-17-2 5-2 11 1 16l8-4c-2-5-2-11 1-16 6 2 11 7 13 14l9-3C51 16 44 6 34 6z',
+                        fill: '#10b981',
+                      }),
+                      React.createElement('path', {
+                        d: 'M24 38c6 6 15 11 26 14l-3 8c-12-3-22-9-29-16l6-6z',
+                        fill: '#047857',
+                      })
+                    ),
+                    React.createElement(
+                      'div',
+                      null,
+                      React.createElement('h2', { className: 'text-xl font-extrabold text-slate-900' }, `AUREUM — ${activeVoucher.collection || activeCollection} ISSUE VOUCHER`),
+                      React.createElement('p', { className: 'text-xs text-slate-500' }, `Voucher No: ${activeVoucher.id}`)
+                    )
+                  ),
+                  React.createElement(
+                    'div',
+                    { className: 'text-right text-xs text-slate-600' },
+                    React.createElement('p', null, `Date: ${activeVoucher.createdAt}`),
+                    React.createElement('p', null, `Payment: ${activeVoucher.paymentStatus}`)
+                  )
+                ),
+                React.createElement(
+                  'div',
+                  { className: 'grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200' },
+                  React.createElement('div', null, React.createElement('strong', null, 'Buyer (ক্রেতা): '), activeVoucher.buyerName || activeVoucher.party),
+                  React.createElement('div', null, React.createElement('strong', null, 'Seller (বিক্রেতা): '), activeVoucher.sellerName || activeVoucher.issuedBy),
+                  React.createElement('div', null, React.createElement('strong', null, 'Challan / Ref: '), activeVoucher.challanRef || '—')
+                ),
+                React.createElement(
+                  'table',
+                  { className: 'w-full border-collapse text-xs' },
+                  React.createElement(
+                    'thead',
+                    null,
+                    React.createElement(
+                      'tr',
+                      { className: 'bg-slate-100 text-slate-700' },
+                      React.createElement('th', { className: 'p-2 border text-left' }, 'Serial'),
+                      React.createElement('th', { className: 'p-2 border text-left' }, 'Photo'),
+                      React.createElement('th', { className: 'p-2 border text-left' }, 'Product Name'),
+                      React.createElement('th', { className: 'p-2 border text-left' }, 'Categories Issued'),
+                      React.createElement('th', { className: 'p-2 border text-right' }, 'Qty'),
+                      React.createElement('th', { className: 'p-2 border text-right' }, 'Subtotal')
+                    )
+                  ),
+                  React.createElement(
+                    'tbody',
+                    null,
+                    Array.isArray(activeVoucher.items) && activeVoucher.items.length > 0
+                      ? activeVoucher.items.map((item, idx) =>
+                          React.createElement(
+                            'tr',
+                            { key: `${item.productId}-${idx}` },
+                            React.createElement('td', { className: 'p-2 border font-semibold' }, `#${item.serial}`),
+                            React.createElement(
+                              'td',
+                              { className: 'p-2 border' },
+                              item.image
+                                ? React.createElement('img', {
+                                    src: item.image,
+                                    alt: item.productName,
+                                    className: 'w-12 h-12 rounded object-contain bg-slate-50 p-0.5 border border-slate-200',
+                                  })
+                                : '—'
+                            ),
+                            React.createElement('td', { className: 'p-2 border font-semibold' }, item.productName),
+                            React.createElement(
+                              'td',
+                              { className: 'p-2 border' },
+                              item.categories
+                                .map((c) => `${c.category}: ${c.qty} × ${formatBDT(c.unitPrice)} (${formatBDT(c.subtotal)})`)
+                                .join(' | ')
+                            ),
+                            React.createElement('td', { className: 'p-2 border text-right' }, item.rowQty),
+                            React.createElement('td', { className: 'p-2 border text-right font-bold' }, formatBDT(item.rowSubtotal))
+                          )
+                        )
+                      : React.createElement(
+                          'tr',
+                          null,
+                          React.createElement('td', { className: 'p-2 border' }, `#${activeVoucher.serial}`),
+                          React.createElement('td', { className: 'p-2 border' }, '—'),
+                          React.createElement('td', { className: 'p-2 border font-semibold' }, activeVoucher.productName),
+                          React.createElement('td', { className: 'p-2 border' }, `${activeVoucher.category}: ${activeVoucher.issueQty} × ${formatBDT(activeVoucher.unitPrice)}`),
+                          React.createElement('td', { className: 'p-2 border text-right' }, activeVoucher.issueQty),
+                          React.createElement('td', { className: 'p-2 border text-right font-bold' }, formatBDT(activeVoucher.subtotal))
+                        )
+                  )
+                ),
+                React.createElement(
+                  'div',
+                  { className: 'flex flex-col items-end space-y-1 text-sm pt-2' },
+                  React.createElement('p', null, `Total Qty: ${activeVoucher.totalQty || activeVoucher.issueQty || 0} pcs`),
+                  React.createElement('p', null, `Subtotal: ${formatBDT(activeVoucher.subtotal)}`),
+                  React.createElement('p', { className: 'text-lg font-extrabold text-slate-900' }, `Grand Total: ${formatBDT(activeVoucher.total)}`),
+                  React.createElement('p', { className: 'text-xs text-slate-600' }, `Payment Status: ${activeVoucher.paymentStatus}`),
+                  React.createElement('p', { className: 'text-xs text-slate-500' }, `Remark: ${activeVoucher.remark || '—'}`)
+                )
+              ),
+              React.createElement(
+                'div',
+                { className: 'no-print flex justify-end gap-2' },
+                React.createElement(
+                  'button',
+                  { onClick: () => setActiveVoucher(null), className: 'px-4 py-2 rounded-xl bg-slate-800 text-sm font-semibold' },
+                  'Close'
+                ),
+                React.createElement(
+                  'button',
+                  {
+                    onClick: triggerPrint,
+                    className: 'px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold',
+                  },
+                  'Print / Save as PDF'
+                )
+              )
+            )
+          ),
+
+        // Full-Screen Picture Lightbox Modal
+        lightboxImage &&
+          React.createElement(
+            'div',
+            {
+              onClick: () => setLightboxImage(null),
+              className: 'no-print fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4',
+            },
+            React.createElement(
+              'div',
+              {
+                onClick: (e) => e.stopPropagation(),
+                className: 'bg-[#111827] border border-slate-700 rounded-2xl max-w-3xl w-full p-4 space-y-3',
+              },
+              React.createElement(
+                'div',
+                { className: 'flex items-center justify-between border-b border-slate-800 pb-2' },
+                React.createElement('h3', { className: 'text-sm sm:text-base font-bold text-white' }, lightboxImage.title),
+                React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => setLightboxImage(null),
+                    className: 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold',
+                  },
+                  'Close ✕'
+                )
+              ),
+              React.createElement(
+                'div',
+                { className: 'bg-[#0b0f17] rounded-xl p-3 flex items-center justify-center max-h-[75vh]' },
+                React.createElement('img', {
+                  src: lightboxImage.src,
+                  alt: lightboxImage.title,
+                  className: 'max-h-[70vh] max-w-full object-contain rounded-lg',
+                })
+              )
+            )
+          )
+      );
+    }
+
+    createRoot(document.getElementById('root')).render(React.createElement(App));
+  </script>
+</body>
+</html>
